@@ -33,24 +33,21 @@ def in_place_turn(beagle):
             print("distance in the front: ", front)
     print("distance is greater than 1 meter: ", front)
 
-# input: beagle
-def obs_avoid():
-    beagle.set_wheel_speed
 
-def get_dists():
-    r_dists = []
-    l_dists = []# if the front is reading less than 5 meters
+
 def smooth_avoidance():
     arr = beagle.read(beagle.LIDAR_ARRAY)
-    for i in range(46):
-        if arr[i+1] and arr[359-i] and arr[i] != 65535 and arr[359-i] != 65535:
-            if arr[i] >= 500 or arr[359-i] >= 500:
-                if arr[i] >= arr[359-i]:
-                    speed = 10 * ((180-i)/180) # proportional to the angle
-                    beagle.change_wheel_speed('left', speed)
-                else:
-                    speed = 10 * ((180-i)/180)
-                    beagle.change_wheel_speed('right', speed)
+    heading = beagle.magnetometer('x')
+    for i in range(1,61):
+        if arr[i] and arr[i] != 65535 and arr[360-i] and arr[360-i] != 65535:
+            if arr[i] >= 500 :
+                beagle.turn_degree('right', i)
+                beagle.move_distance(arr[i-1] + 50, 'mm')
+                # can be replaced by a for loop of add the wheel speed to the left wheel until it reaches the desired heading 
+                # or until the lidar detects the 0 heading with distance > some value 
+                beagle.turn_degree('left', abs(heading - beagle.magnetometer('x')))
+                break
+            if arr[360-i]
         else:
             print("distance is not valid")
 
