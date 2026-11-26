@@ -136,8 +136,11 @@ try:
 
         else:
             front, left_path, right_path, left_side, right_side = readings
-
-            if mode == "FOLLOW":
+            if front <= safety_stop:
+                print("Emergency distance reached, stopping...")
+                stop()
+                mode = "BLOCKED"
+            elif mode == "FOLLOW":
                 if coords is None:
                     stop()
 
