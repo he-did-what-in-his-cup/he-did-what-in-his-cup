@@ -83,8 +83,7 @@ def run_tracker():
                         (0, 255, 255),  # Yellow in OpenCV's BGR format.
                         2
                     )
-            with _cords_lock:
-                _latest_cords = coords
+            
             if current_histogram is None:
                 status = "No shirt region available"
 
@@ -110,22 +109,70 @@ def run_tracker():
             (0, 255, 255),
             2   
         )
-            # cv2.imshow("Person tracking", boxed_frame)
-            # key = cv2.waitKey(1) & 0xFF
+            matching_boxes = []
+            if reference_histogram is not None and boxes is not None:
+                h,w = frame.shape[:2]
+                for box in boxes:
+                    x1, y1, x2, y2 = map(int, box.xyxy[0].tolist())
+                    bw = x2-x1
+                    bh = y2 - y1
+                    left = max(0, x1 + int(0.15*bw))
+                    right = min(w, x1 + int(0.85 * bw))
+                    top = max(0,y1,+int(0.25*bh))
+                    bottom = min(h,y1 + int(0.65 * bh))
+                    if right <=left or bottom <=top:
+                        continue
+                    shirt = frame[top:bottom, left:right]
+                    hsv = cv2.cvtColor(shirt, cv2.COLOR_BGR2HSV)
+                    hist = cv2.calcHist(
+                        [hsv], [0,1], None, [30,32], [0,180,0,256]
+                    )
+                    cv2.normalize(hist,hist,1,0,cv2.NORM_L1)
+                    distance = cv2.compareHist(
+                        reference_histogram, hist, cv2.HISTCMP_BHATTACHARYYA
+                    )
+                    score = 1.0 - distance
+                    label = "MATCH" if score >=0.60 else "NO MATCH"
+                    if label == "MATCH":
+                        matching_boxes.append((x1,x2,y1,y2))
+                    cv2.putText(
+                        boxed_frame, f"{label}: {score:.3f}",
+                        (left, max(18, top-5)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 255, 255), 2
+                    )
+            selected_coords = matching_boxes[0] if len(matching_boxes) == 1 else None 
+            with _cords_lock:
+                _latest_cords = selected_coords
+            if selected_coords is not None:
+                x1, x2, y1, y2 = selected_coords
+                cv2.rectangle(boxed_frame, (x1, y1), (x2, y2), (0,255,0), 3)
+                frame_width = frame.shape[1]
+                target_center = (x1+x2)/2
+                error = (target_center - frame_width/2) / (frame_width/2 )
+                if error < -0.15:
+                    direction = "LEFT"
+                elif error > 0.15:
+                    direction = "RIGHT"
+                else:
+                    direction = "CENTER"
+                cv2.putText(boxed_frame, f"Target: {direction} error: {error:+.2f}", (10, frame.shape[0] - 15), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0,255,0),2)
+                
+            cv2.imshow("Person tracking", boxed_frame)
+            key = cv2.waitKey(1) & 0xFF
 
-            # if key == ord("s"):
-            #     if current_histogram is not None:
-            #         reference_histogram = current_histogram.copy()
-            #         print("Target shirt colors saved.", flush=True)
-            #     else:
-            #         print("Cannot save: no shirt region available.", flush=True)
+            if key == ord("s"):
+                if current_histogram is not None:
+                    reference_histogram = current_histogram.copy()
+                    print("Target shirt colors saved.", flush=True)
+                else:
+                    print("Cannot save: no shirt region available.", flush=True)
 
-            # elif key == ord("r"):
-            #     reference_histogram = None
-            #     print("Reference cleared.", flush=True)
+            elif key == ord("r"):
+                reference_histogram = None
+                print("Reference cleared.", flush=True)
 
-            # elif key == ord("q"):
-            #     break   
+            elif key == ord("q"):
+                break   
             # ''' s: saves current_histogram.copy() as an independent reference.
             #     r: clears the reference.
             #     q: exits the loop.
@@ -133,7 +180,7 @@ def run_tracker():
             # '''
     finally:
         cam.release()
-        # cv2.destroyAllWindows()
+        cv2.destroyAllWindows()
 
 if __name__ == "__main__":
     run_tracker()
